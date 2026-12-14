@@ -333,3 +333,376 @@ crud/
 - [Kotlin Null Safety](https://kotlinlang.org/docs/null-safety.html)
 - [Spring Boot Annotations](https://docs.spring.io/spring-boot/docs/current/reference/htmlsingle/#boot-features-annotations)
 - [MockMvc Testing](https://spring.io/guides/gs/testing-web/)
+
+
+
+---
+
+# RESPUESTAS DE LOS DESAFIOS
+
+Todo lo nuevo va **al final de la clase, antes de la ultima `}`** del archivo, salvo:
+
+- El Desafio 3, que **reemplaza** metodos que ya existen en `InstrumentoControlador.kt`.
+- El Desafio 4, que va **arriba de cada funcion** de `InstrumentoServicio.kt`.
+
+Los tests se corren con `./mvnw test` (en Windows: `.\mvnw.cmd test`).
+
+---
+
+## DESAFIO 1: Busqueda por nombre
+
+**Archivo: `InstrumentoControlador.kt`**, arriba de todo, junto a los otros imports:
+
+```kotlin
+import org.springframework.web.bind.annotation.RequestParam
+```
+
+**Archivo: `InstrumentoServicio.kt`**, al final de la clase:
+
+```kotlin
+    fun buscarPorNombre(nombre: String): List<Instrumento> {
+        return instrumentos.filter {
+            it.nombre.contains(nombre, ignoreCase = true)
+        }
+    }
+```
+
+**Archivo: `InstrumentoControlador.kt`**, al final de la clase:
+
+```kotlin
+    @GetMapping("/buscar")
+    fun buscarPorNombre(@RequestParam nombre: String): List<Instrumento> {
+        return servicio.buscarPorNombre(nombre)
+    }
+```
+
+### Test unitario Desafio 1
+
+**Archivo: `InstrumentoSevicioTests.kt`**, al final de la clase:
+
+```kotlin
+    @Test
+    fun `buscar por nombre debe devolver cuantos instrumentos hay con ese nombre`() {
+        servicio.guardar(Instrumento(id = 1, nombre = "Guitarra", descripcion = null))
+        servicio.guardar(Instrumento(id = 2, nombre = "Piano", descripcion = null))
+        servicio.guardar(Instrumento(id = 3, nombre = "guitarra Electrica", descripcion = null))
+
+        val resultado = servicio.buscarPorNombre("guitarra")
+        assertEquals(2, resultado.size)
+    }
+```
+
+### Test de integracion Desafio 1
+
+**Archivo: `InstrumentoControladorTests.kt`**, al final de la clase:
+
+```kotlin
+    @Test
+    fun `GET buscar por nombre debe retornar lista vacia cuando no hay resultados`() {
+        every {
+            instrumentoServicio.buscarPorNombre("Inexistente")
+        } returns emptyList()
+
+        api
+            .get("/api/instrumentos/buscar?nombre=Inexistente")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$") { isArray() }
+                jsonPath("$") { isEmpty() }
+            }
+
+        verify(exactly = 1) {
+            instrumentoServicio.buscarPorNombre("Inexistente")
+        }
+    }
+```
+
+---
+
+## DESAFIO 2: Conteo
+
+**Archivo: `InstrumentoServicio.kt`**, al final de la clase:
+
+```kotlin
+    fun contarInstrumentos(): Int {
+        return instrumentos.size
+    }
+```
+
+**Archivo: `InstrumentoControlador.kt`**, al final de la clase (devuelve `{"total": N}`):
+
+```kotlin
+    @GetMapping("/contar")
+    fun contarInstrumentos(): ResponseEntity<Map<String, Int>> {
+        return ResponseEntity.ok(mapOf("total" to servicio.contarInstrumentos()))
+    }
+```
+
+### Test unitario Desafio 2
+
+**Archivo: `InstrumentoSevicioTests.kt`**, al final de la clase:
+
+```kotlin
+    @Test
+    fun `contar instrumentos debe devolver la cantidad total de instrumentos`() {
+        servicio.guardar(Instrumento(id = 1, nombre = "Guitarra", descripcion = null))
+        servicio.guardar(Instrumento(id = 2, nombre = "Piano", descripcion = null))
+
+        val resultado = servicio.contarInstrumentos()
+        assertEquals(2, resultado)
+    }
+```
+
+### Test de integracion Desafio 2
+
+**Archivo: `InstrumentoControladorTests.kt`**, al final de la clase:
+
+```kotlin
+    @Test
+    fun `GET contar debe retornar el total de instrumentos`() {
+        every {
+            instrumentoServicio.contarInstrumentos()
+        } returns 2
+
+        api
+            .get("/api/instrumentos/contar")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.total") { value(2) }
+            }
+
+        verify(exactly = 1) {
+            instrumentoServicio.contarInstrumentos()
+        }
+    }
+```
+
+---
+
+## DESAFIO 3: Validacion de ID positivo
+
+**Archivo: `InstrumentoControlador.kt`**. Reemplazar estos tres metodos completos donde estan. Cada uno cambia el tipo de retorno a `ResponseEntity<Any>` y suma el `if (id <= 0)` al principio.
+
+`buscarPorId`:
+
+```kotlin
+    @GetMapping("/{id}")
+    fun buscarPorId(@PathVariable id: Int): ResponseEntity<Any>{
+        if (id <= 0) return ResponseEntity.badRequest().body(mapOf("error" to "ID debe ser un número positivo"))
+        val instrumento = servicio.buscarPorId(id)
+        if (instrumento == null) return ResponseEntity.notFound().build()
+        return ResponseEntity.ok(instrumento)
+    }
+```
+
+`eliminar`:
+
+```kotlin
+    @DeleteMapping("/{id}")
+    fun eliminar(@PathVariable id: Int): ResponseEntity<Any>{
+        if (id <= 0) return ResponseEntity.badRequest().body(mapOf("error" to "ID debe ser un número positivo"))
+        val eliminado = servicio.eliminar(id)
+        if (eliminado == false) return ResponseEntity.notFound().build()
+        return ResponseEntity.noContent().build()
+    }
+```
+
+`poner`:
+
+```kotlin
+    @PutMapping("/{id}")
+    fun poner(@PathVariable id: Int, @RequestBody instrumento: Instrumento): ResponseEntity<Any>{
+        if (id <= 0) return ResponseEntity.badRequest().body(mapOf("error" to "ID debe ser un número positivo"))
+        if (instrumento.nombre.isBlank()) return ResponseEntity.badRequest().build()
+        val put = servicio.actualizar(id, instrumento)
+        if (put == null) return ResponseEntity.notFound().build()
+        return ResponseEntity.ok(put)
+    }
+```
+
+### Tests de integracion Desafio 3
+
+**Archivo: `InstrumentoControladorTests.kt`**, al final de la clase.
+
+Cuando el id es 0:
+
+```kotlin
+    @Test
+    fun `GET buscar por id debe retornar 400 cuando el id es cero`() {
+        api
+            .get("/api/instrumentos/0")
+            .andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") {
+                    value("ID debe ser un número positivo")
+                }
+            }
+    }
+
+    @Test
+    fun `PUT actualizar debe retornar 400 cuando el id es cero`() {
+        api
+            .put("/api/instrumentos/0") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"id": 0, "nombre": "Guitarra", "descripcion": null}"""
+            }
+            .andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") {
+                    value("ID debe ser un número positivo")
+                }
+            }
+    }
+
+    @Test
+    fun `DELETE eliminar debe retornar 400 cuando el id es cero`() {
+        api
+            .delete("/api/instrumentos/0")
+            .andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") {
+                    value("ID debe ser un número positivo")
+                }
+            }
+    }
+```
+
+Cuando el id es negativo:
+
+```kotlin
+    @Test
+    fun `GET buscar por id debe retornar 400 cuando el id es negativo`() {
+        api
+            .get("/api/instrumentos/-1")
+            .andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") {
+                    value("ID debe ser un número positivo")
+                }
+            }
+    }
+
+    @Test
+    fun `PUT actualizar debe retornar 400 cuando el id es negativo`() {
+        api
+            .put("/api/instrumentos/-1") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"id": -1, "nombre": "Guitarra", "descripcion": null}"""
+            }
+            .andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") {
+                    value("ID debe ser un número positivo")
+                }
+            }
+    }
+
+    @Test
+    fun `DELETE eliminar debe retornar 400 cuando el id es negativo`() {
+        api
+            .delete("/api/instrumentos/-1")
+            .andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") {
+                    value("ID debe ser un número positivo")
+                }
+            }
+    }
+```
+
+---
+
+## DESAFIO 4: Documentacion con comments (Puntos Extra)
+
+**Archivo: `InstrumentoServicio.kt`**. Cada bloque va **justo arriba** de su funcion, sin lineas en blanco en el medio.
+
+Arriba de `fun guardar`:
+
+```kotlin
+    /**
+     * Agrega un instrumento al inventario en memoria.
+     *
+     * @param instrumento el instrumento a guardar.
+     * @return el mismo instrumento que se guardó.
+     *
+     * Ejemplo:
+     * ```
+     * val servicio = InstrumentoServicio()
+     * servicio.guardar(Instrumento(1, "Guitarra", "Acustica"))
+     * servicio.listarTodos().size   // 1
+     * ```
+     */
+```
+
+Arriba de `fun listarTodos`:
+
+```kotlin
+    /**
+     * Lista todos los instrumentos del inventario.
+     *
+     * @return la lista de instrumentos; vacía si no hay ninguno.
+     *
+     * Ejemplo:
+     * ```
+     * val servicio = InstrumentoServicio()
+     * servicio.listarTodos()   // []
+     * servicio.guardar(Instrumento(1, "Piano", null))
+     * servicio.listarTodos()   // [Instrumento(id=1, nombre=Piano, descripcion=null)]
+     * ```
+     */
+```
+
+Arriba de `fun buscarPorId`:
+
+```kotlin
+    /**
+     * Busca un instrumento por su ID.
+     *
+     * @param id identificador del instrumento.
+     * @return el instrumento encontrado, o `null` si no existe.
+     *
+     * Ejemplo:
+     * ```
+     * servicio.guardar(Instrumento(1, "Guitarra", null))
+     * servicio.buscarPorId(1)     // Instrumento(id=1, nombre=Guitarra, descripcion=null)
+     * servicio.buscarPorId(999)   // null
+     * ```
+     */
+```
+
+Arriba de `fun actualizar`:
+
+```kotlin
+    /**
+     * Reemplaza un instrumento existente por uno nuevo.
+     *
+     * @param id identificador del instrumento a actualizar.
+     * @param instrumento los nuevos datos.
+     * @return el instrumento actualizado, o `null` si el ID no existe.
+     *
+     * Ejemplo:
+     * ```
+     * servicio.guardar(Instrumento(1, "Guitarra", null))
+     * servicio.actualizar(1, Instrumento(1, "Guitarra Acustica", "Fender"))
+     * servicio.actualizar(999, Instrumento(999, "Test", null))   // null
+     * ```
+     */
+```
+
+Arriba de `fun eliminar`:
+
+```kotlin
+    /**
+     * Elimina un instrumento por su ID.
+     *
+     * @param id identificador del instrumento a eliminar.
+     * @return `true` si se eliminó, `false` si no existía.
+     *
+     * Ejemplo:
+     * ```
+     * servicio.guardar(Instrumento(1, "Guitarra", null))
+     * servicio.eliminar(1)     // true
+     * servicio.eliminar(1)     // false
+     * ```
+     */
+```
